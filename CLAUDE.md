@@ -66,6 +66,15 @@ Main file: `scripts/volume_footprint_absorption_strategy.pine`. Docs live in `do
 - True **rolling multi-fold** walk-forward + automated tuning is a **Python** task — see
   `PARAMETER_TUNING_PROPOSAL.md` (Optuna multi-objective: profit ↑, drawdown ↓). Not yet built.
 
+## Project skills (`.claude/skills/`)
+- **`/sync-docs`** — after editing the `.pine`, update README to match + log `STRATEGY_IMPROVEMENTS`
+  and `SESSION_LOG` rows.
+- **`/pine-check`** — pre-paste self-review checklist (invariants, na-safety, lock/exit wiring) +
+  the "verify compile / check trade count in TradingView" reminders.
+- **`/commit-pine`** — scoped Conventional Commit, LF endings, **no push / no remote** unless asked.
+
+Typical loop: edit `.pine` → `/pine-check` → `/sync-docs` → `/commit-pine`.
+
 ## How to resume this work
 1. Read `SESSION_LOG.md` (chronology + decisions) and skim `STRATEGY_IMPROVEMENTS.md` (status of
    items 1–24).

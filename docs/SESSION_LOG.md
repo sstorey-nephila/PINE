@@ -60,6 +60,7 @@ PINE/
 | 21 | Organize into `docs/` + `scripts/`, pin line endings | Moved all `.md` → `docs/`, `.pine` → `scripts/`, fixed `../scripts/` links, added `.gitattributes` (`text=auto eol=lf`) + renormalize. **Commit `032702d`**. |
 | 22 | Update session log + CLAUDE.md | This update (repo layout, chronology, housekeeping). |
 | 23 | Move `README.md` + `CLAUDE.md` to repo root | `git mv` both to root (so CLAUDE auto-loads, README is the landing page); fixed relative links both ways. |
+| 24 | Add helper skills | Created `.claude/skills/`: `/sync-docs`, `/pine-check`, `/commit-pine`. Typical loop: edit → `/pine-check` → `/sync-docs` → `/commit-pine`. |
 
 ---
 
