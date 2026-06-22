@@ -1,8 +1,8 @@
 # Session Log — Absorption Strategy build
 
-A chronological record of the chat that produced this `pinescript/` package, so it can be reloaded as
-context and the work resumed later. (Reconstructed narrative of requests + decisions + outcomes, not a
-verbatim transcript.)
+A chronological record of the chat that produced this package (now the standalone **`PINE`** repo at
+`C:\BMADevelopment\Git\PINE`), so it can be reloaded as context and the work resumed later.
+(Reconstructed narrative of requests + decisions + outcomes, not a verbatim transcript.)
 
 **Date of session:** 2026-06-21. **Author/driver:** user (sstorey). **Assistant:** Claude.
 
@@ -15,16 +15,21 @@ futures (MGC)** during the NY session, using an Asia+London overnight reference 
 ATR-adaptive risk, a "free-trade" profit lock, overtrading governors, and a built-in walk-forward
 split. Plus four supporting docs.
 
-### Files in this folder
-| File | Purpose |
-| --- | --- |
-| `volume_footprint_absorption_strategy.pine` | The strategy (v6). |
-| `README.md` | Full mechanics, math, inputs, visuals, limitations. |
-| `STRATEGY_IMPROVEMENTS.md` | Numbered improvement register (status-tracked, items 1–24). |
-| `BEGINNERS_GUIDE.md` | Plain-English guide + TradingView Premium backtest steps. |
-| `PARAMETER_TUNING_PROPOSAL.md` | Proposal for Optuna/walk-forward hyperparameter tuning. |
-| `SESSION_LOG.md` | This file. |
-| `CLAUDE.md` | Restart instructions for a future Claude Code session. |
+### Repo layout (`C:\BMADevelopment\Git\PINE`)
+```
+PINE/
+├─ .gitattributes      pins line endings (text=auto eol=lf)
+├─ .gitignore          *.zip
+├─ scripts/
+│  └─ volume_footprint_absorption_strategy.pine   The strategy (v6)
+└─ docs/
+   ├─ README.md                    Full mechanics, math, inputs, visuals, limitations
+   ├─ STRATEGY_IMPROVEMENTS.md      Numbered improvement register (items 1–24)
+   ├─ BEGINNERS_GUIDE.md            Plain-English guide + TradingView Premium backtest steps
+   ├─ PARAMETER_TUNING_PROPOSAL.md  Proposal for Optuna/walk-forward hyperparameter tuning
+   ├─ SESSION_LOG.md                This file
+   └─ CLAUDE.md                     Restart instructions for a future Claude Code session
+```
 
 ---
 
@@ -51,6 +56,9 @@ split. Plus four supporting docs.
 | 17 | Implement all, re-critique, add "idiots guide" | Completed #10 (**overnight VWAP** + `biasMode`), sizing/stop ATR-snapshot reconcile, cooldown over all closed trades. Re-critique #3: statistical power / trade-frequency now the top risk. Created `BEGINNERS_GUIDE.md`. |
 | 18 | Add hyperparameter-tuning proposal | Created `PARAMETER_TUNING_PROPOSAL.md` (Optuna multi-objective + walk-forward). |
 | 19 | Save chat + add CLAUDE.md to restart later | This `SESSION_LOG.md` + `CLAUDE.md`. |
+| 20 | Move to new repo `Git\PINE`, `git init`, commit (no push), `.gitignore` `*.zip` | Created `C:\BMADevelopment\Git\PINE`, moved files out of the host repo, `git init`, added `.gitignore`, **commit `e6afb60`** (root). No remote/push. |
+| 21 | Organize into `docs/` + `scripts/`, pin line endings | Moved all `.md` → `docs/`, `.pine` → `scripts/`, fixed `../scripts/` links, added `.gitattributes` (`text=auto eol=lf`) + renormalize. **Commit `032702d`**. |
+| 22 | Update session log + CLAUDE.md | This update (repo layout, chronology, housekeeping). |
 
 ---
 
@@ -72,4 +80,10 @@ split. Plus four supporting docs.
 4. Known caveats to keep in mind: ADX lag can veto good reversals; limit-order fills are optimistic live; daily-loss is realized-only.
 
 ## Housekeeping
-- These files are **untracked in git** and **unrelated to the host CoreFiling/XBRL repo**. Not committed.
+- Now its **own git repo** at `C:\BMADevelopment\Git\PINE` (separate from, and unrelated to, the host
+  CoreFiling/XBRL repo). Two commits: `e6afb60` (initial), `032702d` (reorg + line endings).
+- **No remote configured; nothing pushed.** When ready to publish, set a remote and push.
+- Line endings pinned to **LF** via `.gitattributes`; `*.zip` ignored.
+- **Note:** `CLAUDE.md` lives in `docs/`. Claude Code auto-loads `CLAUDE.md` from the **repo root**, so
+  a future session won't auto-load it from `docs/` — open it manually, or move/copy it to the PINE root
+  if auto-load is wanted.

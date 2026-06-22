@@ -1,9 +1,21 @@
-# CLAUDE.md — `pinescript/` (Absorption trading strategy)
+# CLAUDE.md — `PINE` repo (Absorption trading strategy)
 
-Scoped guidance for Claude Code when working **inside this `pinescript/` folder**. This work is a
-self-contained **TradingView Pine Script trading strategy** and its docs. It is **unrelated to the
-host CoreFiling/XBRL repository** it happens to live in — do not apply the repo's Python/uv/release
-conventions here, and do not commit these files unless explicitly asked.
+Scoped guidance for Claude Code when working in the **`PINE` repo** at `C:\BMADevelopment\Git\PINE`.
+This is a self-contained **TradingView Pine Script trading strategy** and its docs, in its **own git
+repo** — unrelated to the neighbouring CoreFiling/XBRL repo. Do not apply that repo's
+Python/uv/release conventions here.
+
+> **Note:** this `CLAUDE.md` lives in `docs/`, so Claude Code will **not** auto-load it (it reads
+> `CLAUDE.md` from the repo root). Open it manually at the start of a session, or move/copy it to the
+> PINE root if you want auto-load.
+
+Repo layout:
+```
+PINE/  .gitattributes (eol=lf)  .gitignore (*.zip)
+  scripts/volume_footprint_absorption_strategy.pine   ← the strategy
+  docs/   README · STRATEGY_IMPROVEMENTS · BEGINNERS_GUIDE · PARAMETER_TUNING_PROPOSAL · SESSION_LOG · CLAUDE
+```
+Git: two commits (`e6afb60` initial, `032702d` reorg + line endings). **No remote; nothing pushed.**
 
 > Full history of how this was built: [`SESSION_LOG.md`](SESSION_LOG.md).
 > Mechanics & math: [`README.md`](README.md). Beginner intro: [`BEGINNERS_GUIDE.md`](BEGINNERS_GUIDE.md).
@@ -70,8 +82,15 @@ Main file: `scripts/volume_footprint_absorption_strategy.pine`. Docs live in `do
   equity circuit breaker (gap risk), `ta.requestVolumeDelta()`.
 - **CSV market data** for an external backtester → outline sources; cannot fetch data here.
 
+## Git workflow here
+- Files are committed locally; **no remote is configured and nothing has been pushed**. Don't add a
+  remote or push unless asked.
+- Commit only when asked. Keep line endings LF (`.gitattributes` enforces it); keep `*.zip` ignored.
+- When editing the strategy, also update `README.md` to match and log a row in
+  `STRATEGY_IMPROVEMENTS.md`.
+
 ## Don'ts
-- Don't commit, push, or open PRs for these files unless asked.
-- Don't import the host repo's tooling, CI, or release flow into this folder.
+- Don't push or open PRs unless asked.
+- Don't import the neighbouring CoreFiling repo's tooling, CI, or release flow into this repo.
 - Don't claim the strategy is profitable/verified — it is self-consistent but unproven; profitability
   requires the user's TradingView backtest + walk-forward.
