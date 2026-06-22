@@ -1,0 +1,416 @@
+//@version=6
+// Volume Footprint / Absorption strategy — NY session, overnight (Asia + London) context.
+// Intended chart symbol: micro gold futures (MGC). Signals use the CHART symbol's order flow;
+// the directional bias is derived from the gold reference symbol's overnight (Asia+London) range.
+strategy("Volume Footprint / Absorption — v6 adaptive (ATR/RVOL), $-risk free-trade",
+     overlay              = true,
+     initial_capital      = 100000,
+     default_qty_type     = strategy.fixed,
+     default_qty_value    = 1,
+     pyramiding           = 0,
+     commission_type      = strategy.commission.cash_per_contract,
+     commission_value     = 0.62,    // ~MGC commission per contract per side; set to your broker's
+     slippage             = 2,       // ticks of slippage per fill
+     calc_on_every_tick   = false,
+     process_orders_on_close = true)
+
+// ======================= INPUTS =======================
+grpSess     = "Sessions"
+nySession     = input.session("0930-1600", "NY trading session",       group = grpSess)
+asiaSession   = input.session("1800-0200", "Asia reference session",    group = grpSess)
+londonSession = input.session("0300-0930", "London reference session",  group = grpSess)
+asiaSymbol  = input.symbol("COMEX:MGC1!", "Reference symbol (micro gold futures)", group = grpSess)
+biasSource  = input.string("Reference symbol (gold)", "Overnight bias source", options = ["Reference symbol (gold)", "Chart symbol"], group = grpSess)
+biasMode    = input.string("Overnight mid", "Bias reference level", options = ["Overnight mid", "Overnight VWAP", "Both agree"], group = grpSess)
+tz          = input.string("America/New_York", "Session timezone", group = grpSess)
+flattenBeforeCloseMin = input.int(15, "Flatten & block entries N min before NY close", minval = 0, group = grpSess)
+
+grpVD           = "Volume / Footprint (delta proxy)"
+ltf             = input.timeframe("1", "Footprint lower timeframe", group = grpVD)
+rvolMult        = input.float(1.8, "RVOL spike multiple (vs same time-of-day avg)", minval = 1.0, step = 0.1, group = grpVD)
+rvolDays        = input.int(20, "RVOL baseline length (days, EMA)", minval = 1, group = grpVD)
+deltaThreshFrac = input.float(0.10,"Min |delta| as fraction of bar volume", minval = 0.0, maxval = 1.0, step = 0.05, group = grpVD)
+
+// One volatility unit R = atrMult × ATR drives everything below; the rest are dimensionless ratios
+// of R, so there is ONE master knob to optimize and a few "set-and-forget" couplings.
+grpVol        = "Volatility unit (R = atrMult × ATR)"
+volLen        = input.int(14,  "ATR / ADX length (shared)", minval = 1, group = grpVol)
+atrMult       = input.float(1.5,"R = initial stop (× ATR)  ← master", minval = 0.1, step = 0.1, group = grpVol)
+absorbRangeR  = input.float(0.4,"Absorption max range (× R)", minval = 0.1, step = 0.1, group = grpVol)
+trailR        = input.float(1.0,"Runner trail distance & activation (× R)", minval = 0.1, step = 0.1, group = grpVol)
+biasBufferR   = input.float(0.1,"Bias buffer beyond overnight mid (× R)", minval = 0.0, step = 0.1, group = grpVol)
+
+grpRegime    = "Regime filter"
+enableRegime = input.bool(true, "Only fade absorption in balanced (low-ADX) regime", group = grpRegime)
+adxMax       = input.float(25, "Max ADX to allow entries", minval = 1, group = grpRegime)
+
+grpRisk         = "Per-trade dollar risk"
+riskPerTradeUSD = input.float(500, "Risk per trade ($)", minval = 1, group = grpRisk)
+maxDailyLoss    = input.float(1500,"Max daily REALIZED loss ($) — 0 disables", minval = 0, group = grpRisk)
+allowFractional = input.bool(false,"Allow fractional / odd qty (off = whole contracts)", group = grpRisk)
+
+grpThrottle   = "Overtrading controls"
+maxTradesDay  = input.int(6, "Max entries per day", minval = 1, group = grpThrottle)
+minBarsBetween= input.int(3, "Min bars between entries", minval = 0, group = grpThrottle)
+cooldownBars  = input.int(5, "Cooldown bars after a losing trade", minval = 0, group = grpThrottle)
+
+grpLock      = "Free-trade lock (house money)"
+lockAtR      = input.float(2.0, "Lock trigger (R multiple of risk)", minval = 1.0, step = 0.5, group = grpLock)
+autoScale    = input.bool(true, "Auto scale-out to bank full risk (100/R %)", group = grpLock)
+scaleOutPctM = input.float(50,  "Manual scale-out % (if auto off)", minval = 1, maxval = 99, group = grpLock)
+beOffsetTicks= input.int(2,     "Breakeven offset ticks (covers costs)", minval = 0, group = grpLock)
+
+// Walk-forward: tune on IS, then validate on the held-out OOS. The stats table always splits results
+// by the split date; "Trade segment" lets you restrict trading to one segment for a pure holdout run.
+// Presets assume a ~2-year history load (2024-06-21 → 2026-06-21).
+//   A: 50/50 → 12m in-sample / 12m out-of-sample.   B: 75/25 → 18m in-sample / 6m out-of-sample.
+grpWF      = "Walk-forward / out-of-sample"
+wfEnable   = input.bool(false, "Enable IS/OOS split", group = grpWF)
+wfMode     = input.string("All history", "Trade segment", options = ["All history", "In-sample only", "Out-of-sample only"], group = grpWF)
+wfScenario = input.string("Custom date", "Split scenario", options = ["Custom date", "A: 50/50 (2025-06-21)", "B: 75/25 (2025-12-21)"], group = grpWF)
+splitTime  = input.time(timestamp("2024-01-01 00:00"), "Custom split date (OOS = on/after)", group = grpWF)
+
+// ======================= GUARD: footprint TF must be below chart TF =======================
+ltfOk = timeframe.in_seconds(ltf) < timeframe.in_seconds(timeframe.period)
+if not ltfOk
+    runtime.error("Footprint lower timeframe (" + ltf + ") must be SMALLER than the chart timeframe.")
+
+// ======================= VOLATILITY & REGIME =======================
+atr = ta.atr(volLen)
+R   = atrMult * atr                       // one volatility unit (= initial stop distance, in price)
+[diPlus, diMinus, adx] = ta.dmi(volLen, volLen)
+balanced = not enableRegime or adx < adxMax
+
+// ======================= VOLUME DELTA (close-in-range pressure) =======================
+// Better than bar-colour: each lower-TF bar contributes volume × (where it closed in its range),
+// scaled to [-1, +1]. A doji (close mid-range) contributes ~0 instead of a full "buy".
+ltfHigh  = request.security_lower_tf(syminfo.tickerid, ltf, high)
+ltfLow   = request.security_lower_tf(syminfo.tickerid, ltf, low)
+ltfClose = request.security_lower_tf(syminfo.tickerid, ltf, close)
+ltfVol   = request.security_lower_tf(syminfo.tickerid, ltf, volume)
+
+float deltaSum = 0.0
+float volSum   = 0.0
+nLtf = array.size(ltfVol)
+if nLtf > 0
+    for i = 0 to nLtf - 1
+        v = array.get(ltfVol, i)
+        h = array.get(ltfHigh, i)
+        l = array.get(ltfLow, i)
+        c = array.get(ltfClose, i)
+        rng = h - l
+        pressure = rng > 0 ? (2 * c - h - l) / rng : 0.0   // -1..+1
+        deltaSum += v * pressure
+        volSum   += v
+delta    = deltaSum
+totalVol = volSum
+
+// ======================= RVOL (same time-of-day, recency-weighted EMA) =======================
+// Relative volume vs an EMA of volume at the SAME minute-of-day, removing the intraday U-shape.
+// The minute-of-day baseline spans the whole 24h, so it inherently covers the Asia, London and NY
+// sessions. EMA (length = rvolDays) forgets old regimes; the first occurrence of each minute is a
+// warm-up bar (rvol = na) and is not tradable.
+var map<int, float> rvEma = map.new<int, float>()
+rvAlpha  = 2.0 / (rvolDays + 1)
+mod      = hour(time, tz) * 60 + minute(time, tz)
+priorEma = map.contains(rvEma, mod) ? map.get(rvEma, mod) : na
+rvol     = not na(priorEma) and priorEma > 0 ? totalVol / priorEma : na
+rvolReady = not na(rvol)
+if barstate.isconfirmed
+    newEma = na(priorEma) ? totalVol : priorEma + rvAlpha * (totalVol - priorEma)
+    map.set(rvEma, mod, newEma)
+
+// ======================= OVERNIGHT REFERENCE RANGE (ASIA + LONDON) =======================
+gHigh  = request.security(asiaSymbol, timeframe.period, high,   lookahead = barmerge.lookahead_off)
+gLow   = request.security(asiaSymbol, timeframe.period, low,    lookahead = barmerge.lookahead_off)
+gClose = request.security(asiaSymbol, timeframe.period, close,  lookahead = barmerge.lookahead_off)
+gVol   = request.security(asiaSymbol, timeframe.period, volume, lookahead = barmerge.lookahead_off)
+
+useGold  = biasSource == "Reference symbol (gold)"
+srcHigh  = useGold ? gHigh  : high
+srcLow   = useGold ? gLow   : low
+srcClose = useGold ? gClose : close
+
+// Asia range
+asiaNow = time(timeframe.period, asiaSession, tz)
+isAsia  = not na(asiaNow)
+newAsia = isAsia and na(asiaNow[1])
+var float asiaHigh = na
+var float asiaLow  = na
+if newAsia
+    asiaHigh := srcHigh
+    asiaLow  := srcLow
+else if isAsia
+    asiaHigh := math.max(asiaHigh, srcHigh)
+    asiaLow  := math.min(asiaLow,  srcLow)
+
+// London range
+lonNow = time(timeframe.period, londonSession, tz)
+isLon  = not na(lonNow)
+newLon = isLon and na(lonNow[1])
+var float lonHigh = na
+var float lonLow  = na
+if newLon
+    lonHigh := srcHigh
+    lonLow  := srcLow
+else if isLon
+    lonHigh := math.max(lonHigh, srcHigh)
+    lonLow  := math.min(lonLow,  srcLow)
+
+// Combined overnight range (na-aware union of Asia and London)
+ovHigh = na(asiaHigh) ? lonHigh : (na(lonHigh) ? asiaHigh : math.max(asiaHigh, lonHigh))
+ovLow  = na(asiaLow)  ? lonLow  : (na(lonLow)  ? asiaLow  : math.min(asiaLow,  lonLow))
+ovMid  = na(ovHigh) or na(ovLow) ? na : (ovHigh + ovLow) / 2
+
+// Overnight VWAP — volume-weighted average price across Asia + London (resets each Asia open).
+var float ovPV = na
+var float ovV  = na
+if newAsia
+    ovPV := gClose * gVol
+    ovV  := gVol
+else if isAsia or isLon
+    ovPV := nz(ovPV) + gClose * gVol
+    ovV  := nz(ovV)  + gVol
+ovVWAP = not na(ovV) and ovV > 0 ? ovPV / ovV : na
+
+// ======================= NY SESSION, FLATTEN WINDOW, DAILY GATE =======================
+inNY    = not na(time(timeframe.period, nySession, tz))
+nyOpen  = inNY and not inNY[1]
+
+nyEnd       = str.tonumber(str.substring(nySession, 5, 9))
+nyCloseMins = math.floor(nyEnd / 100) * 60 + (nyEnd % 100)
+nowMins     = hour(time, tz) * 60 + minute(time, tz)
+minsToClose = nyCloseMins - nowMins
+inFlattenWindow = inNY and flattenBeforeCloseMin > 0 and minsToClose <= flattenBeforeCloseMin
+
+// Daily reset tied to the NY OPEN (not the instrument's daily bar boundary).
+var float dayStartNet = na
+var bool  halted      = false
+var int   tradesToday = 0
+if nyOpen
+    dayStartNet := strategy.netprofit
+    halted      := false
+    tradesToday := 0
+// Halt on realized daily loss: blocks NEW entries only; open trades manage to their own stop.
+if maxDailyLoss > 0 and not na(dayStartNet) and (strategy.netprofit - dayStartNet) <= -maxDailyLoss
+    halted := true
+
+// ======================= COOLDOWN AFTER A LOSING TRADE =======================
+var int cooldownUntil = na
+nClosedNow = strategy.closedtrades - nz(strategy.closedtrades[1])
+if nClosedNow > 0
+    for k = 0 to nClosedNow - 1
+        if strategy.closedtrades.profit(strategy.closedtrades - 1 - k) < 0
+            cooldownUntil := bar_index + cooldownBars
+
+// ======================= ABSORPTION LOGIC + SIGNALS =======================
+volSpike   = rvolReady and rvol > rvolMult
+smallRange = (high - low) < absorbRangeR * R
+absorption = volSpike and smallRange
+deltaOk    = totalVol > 0 and math.abs(delta) >= deltaThreshFrac * totalVol
+
+bullAbsorb = absorption and deltaOk and delta < 0   // selling pressure absorbed → bullish
+bearAbsorb = absorption and deltaOk and delta > 0   // buying pressure absorbed → bearish
+
+buf = biasBufferR * R
+// Bias level: overnight mid, overnight VWAP, or require agreement of both.
+bullBias = biasMode == "Overnight VWAP" ? (not na(ovVWAP) and srcClose >= ovVWAP + buf) : biasMode == "Both agree" ? (not na(ovMid) and not na(ovVWAP) and srcClose >= math.max(ovMid, ovVWAP) + buf) : (not na(ovMid) and srcClose >= ovMid + buf)
+bearBias = biasMode == "Overnight VWAP" ? (not na(ovVWAP) and srcClose <= ovVWAP - buf) : biasMode == "Both agree" ? (not na(ovMid) and not na(ovVWAP) and srcClose <= math.min(ovMid, ovVWAP) - buf) : (not na(ovMid) and srcClose <= ovMid - buf)
+
+var int lastEntryBar = na
+spacingOk  = na(lastEntryBar) or (bar_index - lastEntryBar) >= minBarsBetween
+cooldownOk = na(cooldownUntil) or bar_index >= cooldownUntil
+underCap   = tradesToday < maxTradesDay
+
+// Walk-forward segment gate (scenario presets override the custom date)
+splitEff = wfScenario == "A: 50/50 (2025-06-21)" ? timestamp(tz, 2025, 6, 21, 0, 0) : wfScenario == "B: 75/25 (2025-12-21)" ? timestamp(tz, 2025, 12, 21, 0, 0) : splitTime
+inOOS = time >= splitEff
+inIS  = not inOOS
+segOk = not wfEnable or wfMode == "All history" or (wfMode == "In-sample only" and inIS) or (wfMode == "Out-of-sample only" and inOOS)
+
+canTrade = inNY and not halted and not inFlattenWindow and balanced and segOk and barstate.isconfirmed and spacingOk and cooldownOk and underCap
+longSignal  = canTrade and bullAbsorb and bullBias
+shortSignal = canTrade and bearAbsorb and bearBias
+
+// ======================= RISK-BASED POSITION SIZE (ATR stop defines risk) =======================
+stopDist        = R                                           // price distance of the initial stop (= 1R)
+riskPerContract = stopDist * syminfo.pointvalue               // $ risked per contract
+rawQty          = riskPerContract > 0 ? riskPerTradeUSD / riskPerContract : 0.0
+qtyContracts    = allowFractional ? rawQty : math.floor(rawQty)
+
+// ======================= ENTRIES =======================
+// Fix A: attach the initial ATR stop in the SAME bar as the entry (using the signal-bar close as the
+// fill proxy), so protection is active from the next bar instead of lagging entry detection. The
+// main exit block below refines the same RunL/RunS order to the actual entryPx once the position is
+// visible, then upgrades it to breakeven + trail after the lock.
+var int   entriesCount = 0
+var float pendingStop  = na   // R snapshot used for sizing at the entry bar — reused when the stop freezes
+var float pendingTrail = na
+if longSignal and strategy.position_size <= 0 and qtyContracts > 0
+    strategy.entry("Long", strategy.long, qty = qtyContracts)
+    strategy.exit("RunL", from_entry = "Long", stop = close - stopDist)
+    pendingStop  := stopDist
+    pendingTrail := trailR * R
+    entriesCount += 1
+    tradesToday  += 1
+    lastEntryBar := bar_index
+if shortSignal and strategy.position_size >= 0 and qtyContracts > 0
+    strategy.entry("Short", strategy.short, qty = qtyContracts)
+    strategy.exit("RunS", from_entry = "Short", stop = close + stopDist)
+    pendingStop  := stopDist
+    pendingTrail := trailR * R
+    entriesCount += 1
+    tradesToday  += 1
+    lastEntryBar := bar_index
+
+// ======================= TRACK ENTRY / LOCK STATE (freeze ATR distances at entry) =======================
+sign = math.sign(strategy.position_size)
+sigChanged = not na(sign[1]) and sign != sign[1] and sign != 0
+var float entryPx   = na
+var float eStopDist = na
+var float eTrail    = na
+var bool  locked    = false
+if sigChanged
+    entryPx   := strategy.position_avg_price
+    eStopDist := na(pendingStop)  ? stopDist     : pendingStop   // same R snapshot used for sizing
+    eTrail    := na(pendingTrail) ? trailR * R   : pendingTrail
+    locked    := false
+if strategy.position_size == 0
+    entryPx := na
+    locked  := false
+
+isLong  = strategy.position_size > 0
+isShort = strategy.position_size < 0
+
+initStopLong  = entryPx - eStopDist
+initStopShort = entryPx + eStopDist
+bePxLong      = entryPx + beOffsetTicks * syminfo.mintick
+bePxShort     = entryPx - beOffsetTicks * syminfo.mintick
+trailDistTk   = int(math.max(1, math.round(eTrail / syminfo.mintick)))
+trailActTk    = trailDistTk
+
+// ======================= $-RISK FREE-TRADE LOCK (resting limit order) =======================
+// The scale-out is a LIMIT order at the lock price, so it fills at that level (or better) and ALWAYS
+// banks the intended risk — unlike a market-on-close fill at an arbitrary price. The lock price is
+// entry ± lockAtR·R, where R (in price) = the frozen ATR stop distance. Closing (100/lockAtR)% there
+// banks ≈ 1R (the full risk); the remainder then runs from breakeven with an ATR trail.
+var int lockHits = 0
+scaleFrac      = autoScale ? math.min(99.0, 100.0 / lockAtR) : scaleOutPctM
+lockPriceLong  = na(entryPx) ? na : entryPx + lockAtR * eStopDist
+lockPriceShort = na(entryPx) ? na : entryPx - lockAtR * eStopDist
+
+// Flip "locked" the instant price touches the lock level (= the moment the limit fills), so the
+// scale-out limit is issued exactly once and the runner then switches to breakeven + trail.
+if isLong  and not locked and not na(lockPriceLong)  and high >= lockPriceLong
+    locked   := true
+    lockHits += 1
+if isShort and not locked and not na(lockPriceShort) and low <= lockPriceShort
+    locked   := true
+    lockHits += 1
+
+// ======================= PROTECTIVE EXITS =======================
+// Pre-lock: full-size ATR stop + a partial take-profit LIMIT that banks ≈1R at the lock price.
+// Post-lock: the remaining runner switches to a breakeven stop + ATR trailing stop (same id updates).
+if isLong
+    if not locked
+        strategy.exit("RunL",  from_entry = "Long", stop = initStopLong)
+        strategy.exit("LockL", from_entry = "Long", qty_percent = scaleFrac, limit = lockPriceLong, comment = "Bank $ risk")
+    else
+        strategy.exit("RunL",  from_entry = "Long", stop = bePxLong, trail_points = trailActTk, trail_offset = trailDistTk)
+if isShort
+    if not locked
+        strategy.exit("RunS",  from_entry = "Short", stop = initStopShort)
+        strategy.exit("LockS", from_entry = "Short", qty_percent = scaleFrac, limit = lockPriceShort, comment = "Bank $ risk")
+    else
+        strategy.exit("RunS",  from_entry = "Short", stop = bePxShort, trail_points = trailActTk, trail_offset = trailDistTk)
+
+// Flip-exit on opposite absorption.
+// Fix B: skip when a reversal entry already fired this bar (longSignal/shortSignal), so we don't
+// double-act on the same position. This still exits when we CAN'T enter (wrong session/regime/cooldown).
+if bearAbsorb and strategy.position_size > 0 and not shortSignal
+    strategy.close("Long",  comment = "Absorption flip")
+if bullAbsorb and strategy.position_size < 0 and not longSignal
+    strategy.close("Short", comment = "Absorption flip")
+
+// Force flat: pre-close flatten window, or hard session end (safety net). Daily-loss does NOT
+// force-flat — it only blocks new entries, leaving the protected runner on its own stop.
+sessionEnd = inNY[1] and not inNY
+if inFlattenWindow and strategy.position_size != 0
+    strategy.close_all(comment = "Flatten before close")
+if sessionEnd and strategy.position_size != 0
+    strategy.close_all(comment = "EOD flat")
+
+// ======================= WALK-FORWARD STATS (per segment) =======================
+// Attribute each newly closed trade to IS or OOS by the segment of its closing bar.
+var int   isTrades  = 0,  oosTrades = 0
+var int   isWins    = 0,  oosWins   = 0
+var float isNet     = 0.0, oosNet   = 0.0
+var float isGW      = 0.0, oosGW    = 0.0
+var float isGL      = 0.0, oosGL    = 0.0
+nNewClosed = strategy.closedtrades - nz(strategy.closedtrades[1])
+if nNewClosed > 0
+    for k = 0 to nNewClosed - 1
+        p = strategy.closedtrades.profit(strategy.closedtrades - 1 - k)
+        if inOOS
+            oosTrades += 1
+            oosNet    += p
+            if p > 0
+                oosWins += 1
+                oosGW   += p
+            else
+                oosGL   += -p
+        else
+            isTrades += 1
+            isNet    += p
+            if p > 0
+                isWins += 1
+                isGW   += p
+            else
+                isGL   += -p
+
+// ======================= VISUALS =======================
+plot(ovHigh, "Overnight High", color.new(color.orange, 0), style = plot.style_linebr)
+plot(ovLow,  "Overnight Low",  color.new(color.orange, 0), style = plot.style_linebr)
+plot(ovMid,  "Overnight Mid",  color.new(color.gray, 40),  style = plot.style_linebr)
+plot(ovVWAP, "Overnight VWAP", color.new(color.aqua, 0),   style = plot.style_linebr)
+plot(not na(entryPx) ? (locked ? (isLong ? bePxLong : bePxShort) : (isLong ? initStopLong : initStopShort)) : na, "Active stop", color.new(color.teal, 0), style = plot.style_linebr)
+bgcolor(inNY ? color.new(color.blue, 92) : na, title = "NY session")
+bgcolor(inFlattenWindow ? color.new(color.purple, 80) : na, title = "Pre-close flatten window")
+bgcolor(halted ? color.new(color.red, 85) : na, title = "Trading halted (daily loss)")
+bgcolor(enableRegime and not balanced ? color.new(color.gray, 90) : na, title = "Trend regime (no entries)")
+bgcolor(wfEnable and inOOS ? color.new(color.yellow, 92) : na, title = "Out-of-sample region")
+plotshape(longSignal,  "Long",  shape.triangleup,   location.belowbar, color.green, size = size.tiny)
+plotshape(shortSignal, "Short", shape.triangledown, location.abovebar, color.red,   size = size.tiny)
+
+// ======================= STATS TABLE (In-sample vs Out-of-sample) =======================
+var table stat = table.new(position.top_right, 3, 7, border_width = 1)
+cBg = color.new(color.black, 0)
+cTx = color.white
+f_cell(col, row, txt) => table.cell(stat, col, row, txt, text_color = cTx, bgcolor = cBg)
+if barstate.islast
+    isPF     = isGL  > 0 ? isGW  / isGL  : na
+    oosPF    = oosGL > 0 ? oosGW / oosGL : na
+    isWR     = isTrades  > 0 ? isWins  / isTrades  * 100 : na
+    oosWR    = oosTrades > 0 ? oosWins / oosTrades * 100 : na
+    lockRate = entriesCount > 0 ? lockHits / entriesCount * 100 : na
+    f_cell(0, 0, "Metric")
+    f_cell(1, 0, "In-sample")
+    f_cell(2, 0, "Out-sample")
+    f_cell(0, 1, "Trades")
+    f_cell(1, 1, str.tostring(isTrades))
+    f_cell(2, 1, str.tostring(oosTrades))
+    f_cell(0, 2, "Net $")
+    f_cell(1, 2, str.tostring(isNet,  "#.#"))
+    f_cell(2, 2, str.tostring(oosNet, "#.#"))
+    f_cell(0, 3, "Profit factor")
+    f_cell(1, 3, na(isPF)  ? "n/a" : str.tostring(isPF,  "#.##"))
+    f_cell(2, 3, na(oosPF) ? "n/a" : str.tostring(oosPF, "#.##"))
+    f_cell(0, 4, "Win %")
+    f_cell(1, 4, na(isWR)  ? "n/a" : str.tostring(isWR,  "#.#"))
+    f_cell(2, 4, na(oosWR) ? "n/a" : str.tostring(oosWR, "#.#"))
+    f_cell(0, 5, "Lock-hit % / DD")
+    f_cell(1, 5, na(lockRate) ? "n/a" : str.tostring(lockRate, "#.#"))
+    f_cell(2, 5, str.tostring(strategy.max_drawdown, "#.#"))
+    f_cell(0, 6, "Split")
+    f_cell(1, 6, wfEnable ? str.format_time(splitEff, "yyyy-MM-dd", tz) : "off")
+    f_cell(2, 6, wfEnable ? wfMode : "—")
