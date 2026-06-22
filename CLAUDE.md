@@ -5,20 +5,19 @@ This is a self-contained **TradingView Pine Script trading strategy** and its do
 repo** — unrelated to the neighbouring CoreFiling/XBRL repo. Do not apply that repo's
 Python/uv/release conventions here.
 
-> **Note:** this `CLAUDE.md` lives in `docs/`, so Claude Code will **not** auto-load it (it reads
-> `CLAUDE.md` from the repo root). Open it manually at the start of a session, or move/copy it to the
-> PINE root if you want auto-load.
+This `CLAUDE.md` and `README.md` live at the **repo root** (so Claude Code auto-loads this file);
+all other docs are in `docs/`.
 
 Repo layout:
 ```
-PINE/  .gitattributes (eol=lf)  .gitignore (*.zip)
+PINE/  CLAUDE.md  README.md  .gitattributes (eol=lf)  .gitignore (*.zip)
   scripts/volume_footprint_absorption_strategy.pine   ← the strategy
-  docs/   README · STRATEGY_IMPROVEMENTS · BEGINNERS_GUIDE · PARAMETER_TUNING_PROPOSAL · SESSION_LOG · CLAUDE
+  docs/   STRATEGY_IMPROVEMENTS · BEGINNERS_GUIDE · PARAMETER_TUNING_PROPOSAL · SESSION_LOG
 ```
-Git: two commits (`e6afb60` initial, `032702d` reorg + line endings). **No remote; nothing pushed.**
+Git: three commits so far (initial, reorg + line endings, doc updates). **No remote; nothing pushed.**
 
-> Full history of how this was built: [`SESSION_LOG.md`](SESSION_LOG.md).
-> Mechanics & math: [`README.md`](README.md). Beginner intro: [`BEGINNERS_GUIDE.md`](BEGINNERS_GUIDE.md).
+> Full history of how this was built: [`SESSION_LOG.md`](docs/SESSION_LOG.md).
+> Mechanics & math: [`README.md`](README.md). Beginner intro: [`BEGINNERS_GUIDE.md`](docs/BEGINNERS_GUIDE.md).
 
 ## What this is
 A **Pine Script v6 `strategy`** that fades intraday **volume absorption** on **micro gold futures

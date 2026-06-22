@@ -6,7 +6,7 @@ limiting drawdown**, using a principled optimization algorithm and a walk-forwar
 not simply curve-fit history.
 
 Related: [`volume_footprint_absorption_strategy.pine`](../scripts/volume_footprint_absorption_strategy.pine),
-[`README.md`](README.md), [`STRATEGY_IMPROVEMENTS.md`](STRATEGY_IMPROVEMENTS.md).
+[`README.md`](../README.md), [`STRATEGY_IMPROVEMENTS.md`](STRATEGY_IMPROVEMENTS.md).
 
 ---
 

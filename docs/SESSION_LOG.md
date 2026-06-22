@@ -18,17 +18,17 @@ split. Plus four supporting docs.
 ### Repo layout (`C:\BMADevelopment\Git\PINE`)
 ```
 PINE/
+├─ README.md           Full mechanics, math, inputs, visuals, limitations (root)
+├─ CLAUDE.md           Restart instructions for a future Claude Code session (root → auto-loads)
 ├─ .gitattributes      pins line endings (text=auto eol=lf)
 ├─ .gitignore          *.zip
 ├─ scripts/
 │  └─ volume_footprint_absorption_strategy.pine   The strategy (v6)
 └─ docs/
-   ├─ README.md                    Full mechanics, math, inputs, visuals, limitations
    ├─ STRATEGY_IMPROVEMENTS.md      Numbered improvement register (items 1–24)
    ├─ BEGINNERS_GUIDE.md            Plain-English guide + TradingView Premium backtest steps
    ├─ PARAMETER_TUNING_PROPOSAL.md  Proposal for Optuna/walk-forward hyperparameter tuning
-   ├─ SESSION_LOG.md                This file
-   └─ CLAUDE.md                     Restart instructions for a future Claude Code session
+   └─ SESSION_LOG.md                This file
 ```
 
 ---
@@ -59,6 +59,7 @@ PINE/
 | 20 | Move to new repo `Git\PINE`, `git init`, commit (no push), `.gitignore` `*.zip` | Created `C:\BMADevelopment\Git\PINE`, moved files out of the host repo, `git init`, added `.gitignore`, **commit `e6afb60`** (root). No remote/push. |
 | 21 | Organize into `docs/` + `scripts/`, pin line endings | Moved all `.md` → `docs/`, `.pine` → `scripts/`, fixed `../scripts/` links, added `.gitattributes` (`text=auto eol=lf`) + renormalize. **Commit `032702d`**. |
 | 22 | Update session log + CLAUDE.md | This update (repo layout, chronology, housekeeping). |
+| 23 | Move `README.md` + `CLAUDE.md` to repo root | `git mv` both to root (so CLAUDE auto-loads, README is the landing page); fixed relative links both ways. |
 
 ---
 
@@ -84,6 +85,5 @@ PINE/
   CoreFiling/XBRL repo). Two commits: `e6afb60` (initial), `032702d` (reorg + line endings).
 - **No remote configured; nothing pushed.** When ready to publish, set a remote and push.
 - Line endings pinned to **LF** via `.gitattributes`; `*.zip` ignored.
-- **Note:** `CLAUDE.md` lives in `docs/`. Claude Code auto-loads `CLAUDE.md` from the **repo root**, so
-  a future session won't auto-load it from `docs/` — open it manually, or move/copy it to the PINE root
-  if auto-load is wanted.
+- `README.md` and `CLAUDE.md` are at the **repo root** (CLAUDE auto-loads; README is the landing page);
+  the rest of the docs are in `docs/`.

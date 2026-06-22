@@ -5,10 +5,10 @@ using a gold-futures **overnight (Asia + London)** range for directional bias, w
 stops/trail, **RVOL** volume normalization, a **regime filter**, per-trade dollar-risk sizing,
 overtrading controls, and a "free-trade" profit lock.
 
-Script: [`volume_footprint_absorption_strategy.pine`](../scripts/volume_footprint_absorption_strategy.pine)
-New to trading? Start with the [`BEGINNERS_GUIDE.md`](BEGINNERS_GUIDE.md).
-Improvement register: [`STRATEGY_IMPROVEMENTS.md`](STRATEGY_IMPROVEMENTS.md)
-Tuning plan: [`PARAMETER_TUNING_PROPOSAL.md`](PARAMETER_TUNING_PROPOSAL.md)
+Script: [`volume_footprint_absorption_strategy.pine`](scripts/volume_footprint_absorption_strategy.pine)
+New to trading? Start with the [`BEGINNERS_GUIDE.md`](docs/BEGINNERS_GUIDE.md).
+Improvement register: [`STRATEGY_IMPROVEMENTS.md`](docs/STRATEGY_IMPROVEMENTS.md)
+Tuning plan: [`PARAMETER_TUNING_PROPOSAL.md`](docs/PARAMETER_TUNING_PROPOSAL.md)
 
 > **Disclaimer.** Educational/backtesting template, not financial advice and not a guaranteed system.
 > See [Honest limitations](#honest-limitations). Validate with walk-forward testing before risking

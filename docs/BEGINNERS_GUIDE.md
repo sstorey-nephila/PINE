@@ -178,5 +178,5 @@ This is the step most beginners skip — and it's the most important.
 5. Re-test periodically — an edge that worked last year can fade.
 
 When you're comfortable, the deeper write-ups are in
-[`README.md`](README.md) (full mechanics & math) and
+[`README.md`](../README.md) (full mechanics & math) and
 [`STRATEGY_IMPROVEMENTS.md`](STRATEGY_IMPROVEMENTS.md) (what's been improved and what's still open).
