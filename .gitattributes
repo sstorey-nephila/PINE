@@ -1,0 +1,6 @@
+# Pin line endings: normalize all text files to LF in the repo and on checkout.
+* text=auto eol=lf
+
+# Explicit text types
+*.md   text eol=lf
+*.pine text eol=lf

@@ -68,7 +68,7 @@ It also has **safety rails**: a maximum number of trades per day, a pause after 
 ## Part 3 — How the Pine script is organised (map of the code)
 
 You don't need to code to use it, but here's the lay of the land if you open
-[`volume_footprint_absorption_strategy.pine`](volume_footprint_absorption_strategy.pine):
+[`volume_footprint_absorption_strategy.pine`](../scripts/volume_footprint_absorption_strategy.pine):
 
 | Section (top → bottom) | What it does |
 | --- | --- |

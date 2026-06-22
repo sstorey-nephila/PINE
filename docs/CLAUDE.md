@@ -14,7 +14,7 @@ A **Pine Script v6 `strategy`** that fades intraday **volume absorption** on **m
 bias, with ATR-adaptive risk, a resting-limit-order "free-trade" profit lock, overtrading governors,
 and a built-in in-sample/out-of-sample (walk-forward) split with an on-chart stats table.
 
-Main file: `volume_footprint_absorption_strategy.pine`.
+Main file: `scripts/volume_footprint_absorption_strategy.pine`. Docs live in `docs/`.
 
 ## Hard constraints / invariants (do not relearn or violate)
 - **Pine v6** (`//@version=6`). Keep boolean expressions na-safe (guard with `not na(...)`).

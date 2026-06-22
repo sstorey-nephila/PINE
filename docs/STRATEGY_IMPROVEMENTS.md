@@ -1,7 +1,7 @@
 # Strategy Improvements
 
 Prioritized improvement register for
-[`volume_footprint_absorption_strategy.pine`](volume_footprint_absorption_strategy.pine), written from
+[`volume_footprint_absorption_strategy.pine`](../scripts/volume_footprint_absorption_strategy.pine), written from
 a quant/strategist review of the current code.
 
 > **How to read "Likely improvement".** These are **directional, qualitative estimates**, not

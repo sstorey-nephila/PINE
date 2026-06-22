@@ -5,7 +5,7 @@
 limiting drawdown**, using a principled optimization algorithm and a walk-forward protocol that does
 not simply curve-fit history.
 
-Related: [`volume_footprint_absorption_strategy.pine`](volume_footprint_absorption_strategy.pine),
+Related: [`volume_footprint_absorption_strategy.pine`](../scripts/volume_footprint_absorption_strategy.pine),
 [`README.md`](README.md), [`STRATEGY_IMPROVEMENTS.md`](STRATEGY_IMPROVEMENTS.md).
 
 ---
